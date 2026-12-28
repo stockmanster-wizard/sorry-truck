@@ -18,33 +18,9 @@ import {
 } from './core/GraphicsQuality';
 import { PropPhysicsPool } from './world/PropPhysicsPool';
 import { populateSmallEarth } from './world/DistrictSpawner';
-import { CanopyCollapse } from './world/CanopyCollapse';
-import {
-  WATER_TOWER_FLOOD_PUSH_RADIUS_M,
-  WATER_TOWER_FLOOD_WRECK_RADIUS_M,
-  WaterTowerCollapse,
-} from './world/WaterTowerCollapse';
-import {
-  BILLBOARD_CRUSH_OFFSET_M,
-  BILLBOARD_CRUSH_RADIUS_M,
-  BRIDGE_CRUSH_RADIUS_M,
-  BRIDGE_HAZARD_RADIUS_M,
-  BillboardDrop,
-  BridgeGantryCollapse,
-  CONTAINER_STACK_CRUSH_RADIUS_M,
-  ContainerStackRamp,
-  LIGHTHOUSE_CHOPPER_DAZZLE_S,
-  LIGHTHOUSE_FLASH_BLIND_RADIUS_M,
-  LIGHTHOUSE_FLASH_WRECK_RADIUS_M,
-  LighthouseCollapse,
-  SILO_DUST_RADIUS_M,
-  SILO_STUN_DURATION_S,
-  SiloDustBurst,
-} from './world/WorldSetpieces';
-import { surfaceTransformMatrix } from './world/PlanetMath';
 import { sampleRoadAtUnit } from './world/RoadNetwork';
 import { getRigFlavor } from './core/VariantFlavor';
-import { evaluateDirectionalRamp, getCanopyRampDirection } from './world/RampPhysics';
+import { evaluateDirectionalRamp } from './world/RampPhysics';
 import { PowerupSystem } from './world/PowerupSystem';
 import { HighwayGuardrails } from './world/HighwayGuardrails';
 import { BreakableDebrisPool } from './world/BreakableDebrisPool';

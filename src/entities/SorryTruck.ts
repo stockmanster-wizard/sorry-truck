@@ -1416,26 +1416,10 @@ export class SorryTruck {
     // 4. Emit glowing orange rim sparks & flames at EACH blown wheel's exact world position!
     const backDir = this.forward.clone().negate();
     this.sparkTimer += dt;
-<<<<<<< HEAD
-    const anyBlownWheel = damageState ? damageState.blownCount > 0 : bareRims;
-    if ((anyBlownWheel && this.speed > 5) || (isDrifting && this.speed > 10)) {
-      const interval = anyBlownWheel ? 0.032 : 0.045;
-      if (this.sparkTimer >= interval) {
-        this.sparkTimer = 0;
-        const wPos = new THREE.Vector3();
-        if (damageState && damageState.blownCount > 0) {
-          for (const wid of ALL_WHEEL_IDS) {
-            if (!damageState.wheels[wid]) {
-              if (this.getWheelWorldPosition(wid, wPos)) {
-                wPos.addScaledVector(nextUp, -0.25);
-                particles.emitSparks(wPos, backDir, nextUp, 2);
-                if (this.speed > 16) particles.emitFlame(wPos, backDir, nextUp);
-              }
-            }
-=======
     const chopperWheelie = isChopper && this.wheeliePitchRad > 0.12;
-    if ((bareRims && this.speed > 6) || (isDrifting && this.speed > 10) || chopperWheelie) {
-      const interval = bareRims || chopperWheelie ? 0.028 : 0.045;
+    const anyBlownWheel = damageState ? damageState.blownCount > 0 : bareRims;
+    if ((anyBlownWheel && this.speed > 5) || (isDrifting && this.speed > 10) || chopperWheelie) {
+      const interval = anyBlownWheel || chopperWheelie ? 0.028 : 0.045;
       if (this.sparkTimer >= interval) {
         this.sparkTimer = 0;
         if (isChopper) {
@@ -1446,25 +1430,37 @@ export class SorryTruck {
           particles.emitSparks(rearWheel, backDir, nextUp, bareRims || chopperWheelie ? 4 : 2);
           if ((bareRims && this.speed > 14) || chopperWheelie || isDrifting) {
             particles.emitFlame(rearWheel, backDir, nextUp);
->>>>>>> a7048b0 (feat: add selectable THE_PACK flaming skeleton chopper rig)
           }
         } else {
-          const fl = this.pos
-            .clone()
-            .addScaledVector(this.forward, 1.45)
-            .addScaledVector(newRight, -1.15)
-            .addScaledVector(nextUp, 0.22);
-          const fr = this.pos
-            .clone()
-            .addScaledVector(this.forward, 1.45)
-            .addScaledVector(newRight, 1.15)
-            .addScaledVector(nextUp, 0.22);
-          const sparkCount = bareRims ? 3 : 2;
-          particles.emitSparks(fl, backDir, nextUp, sparkCount);
-          particles.emitSparks(fr, backDir, nextUp, sparkCount);
-          if (bareRims && this.speed > 16) {
-            particles.emitFlame(fl, backDir, nextUp);
-            particles.emitFlame(fr, backDir, nextUp);
+          const wPos = new THREE.Vector3();
+          if (damageState && damageState.blownCount > 0) {
+            for (const wid of ALL_WHEEL_IDS) {
+              if (!damageState.wheels[wid]) {
+                if (this.getWheelWorldPosition(wid, wPos)) {
+                  wPos.addScaledVector(nextUp, -0.25);
+                  particles.emitSparks(wPos, backDir, nextUp, 2);
+                  if (this.speed > 16) particles.emitFlame(wPos, backDir, nextUp);
+                }
+              }
+            }
+          } else {
+            const fl = this.pos
+              .clone()
+              .addScaledVector(this.forward, 1.45)
+              .addScaledVector(newRight, -1.15)
+              .addScaledVector(nextUp, 0.22);
+            const fr = this.pos
+              .clone()
+              .addScaledVector(this.forward, 1.45)
+              .addScaledVector(newRight, 1.15)
+              .addScaledVector(nextUp, 0.22);
+            const sparkCount = bareRims ? 3 : 2;
+            particles.emitSparks(fl, backDir, nextUp, sparkCount);
+            particles.emitSparks(fr, backDir, nextUp, sparkCount);
+            if (bareRims && this.speed > 16) {
+              particles.emitFlame(fl, backDir, nextUp);
+              particles.emitFlame(fr, backDir, nextUp);
+            }
           }
         }
       }
