@@ -364,6 +364,10 @@ export class GameState {
     }
   }
 
+  announce(msg: string): void {
+    this.setCallout(msg);
+  }
+
   private setCallout(msg: string): void {
     this.lastCallout = msg;
     this.lastCalloutAge = 0;

@@ -3,6 +3,7 @@ import { versionedAssetUrl } from '../core/BuildVersion';
 import { VoiceArcPlayer, type AudioManifest } from './VoiceArcPlayer';
 import { SfxEngine } from './SfxEngine';
 import { MusicReactor, type MusicCollisionKind, type MusicStateInput } from './MusicReactor';
+import { RETROWAVE_TRACKS, type RetrowaveTrack } from './RetrowaveTracks';
 
 export type { MusicCollisionKind, MusicStateInput };
 
@@ -24,6 +25,8 @@ export class AudioEngine {
   private muted = false;
   private initialized = false;
   private bustedTimeout: number | null = null;
+  private selectedTrackIndex = 0;
+  private runsStarted = 0;
   private readonly telemetrySnapshot: AudioMusicTelemetry = {
     muted: false,
     bpm: 142,
@@ -87,12 +90,29 @@ export class AudioEngine {
   startRunAudio(): void {
     this.clearBustedTimeout();
     this.voice?.stop();
+    if (this.runsStarted > 0) {
+      this.selectedTrackIndex = (this.selectedTrackIndex + 1) % RETROWAVE_TRACKS.length;
+    }
+    this.runsStarted++;
     if (this.sfx) {
+      this.sfx.setTrackIndex(this.selectedTrackIndex);
       this.sfx.setMuted(this.muted);
       this.sfx.startChaseGroove();
     } else {
       this.musicReactor.reset();
     }
+  }
+
+  getCurrentTrack(): RetrowaveTrack {
+    return this.sfx?.getCurrentTrack() ?? RETROWAVE_TRACKS[this.selectedTrackIndex % RETROWAVE_TRACKS.length];
+  }
+
+  nextTrack(): RetrowaveTrack {
+    this.selectedTrackIndex = (this.selectedTrackIndex + 1) % RETROWAVE_TRACKS.length;
+    if (this.sfx) {
+      return this.sfx.setTrackIndex(this.selectedTrackIndex);
+    }
+    return RETROWAVE_TRACKS[this.selectedTrackIndex];
   }
 
   playApology(tier: VocalTier, interrupt = true): void {

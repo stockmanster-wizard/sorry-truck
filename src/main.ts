@@ -501,6 +501,15 @@ async function bootstrap(): Promise<void> {
   });
   hud.setMuted(audio.isMuted());
 
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'KeyN' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    const target = e.target as HTMLElement | null;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+    if (state.getSnapshot().phase !== 'playing') return;
+    const track = audio.nextTrack();
+    state.announce(`SYNTHWAVE: ${track.title}`);
+  });
+
   const touchControls = new TouchControls(touchRoot, input);
   touchControls.setVisible(false);
 

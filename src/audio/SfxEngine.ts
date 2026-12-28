@@ -5,22 +5,24 @@ import {
   type MusicReactorFrame,
   type MusicStateInput,
 } from './MusicReactor';
+import { RetrowaveEngine } from './RetrowaveEngine';
+import type { RetrowaveTrack } from './RetrowaveTracks';
 
-const BASS_SEQ = [82.41, 123.47, 82.41, 110.0, 110.0, 164.81, 110.0, 123.47, 123.47, 185.0, 146.83, 123.47, 82.41, 123.47, 98.0, 110.0];
-const TWANG_SEQ = [329.63, 415.3, 493.88, 329.63, 440.0, 554.37, 659.25, 440.0, 493.88, 622.25, 739.99, 493.88, 329.63, 392.0, 493.88, 659.25];
-const SCHEDULE_AHEAD_SEC = 0.12;
-const MUSIC_BUS_LEVEL = 0.24;
+const SCHEDULE_AHEAD_SEC = 0.14;
+const MUSIC_BUS_LEVEL = 0.30;
 
 /**
  * Custom stereo SFX stems, continuous diesel + bare-rim spark grind, police siren,
- * and a sample-accurate lookahead Web Audio outlaw country groove driven dynamically
- * by MusicReactor (142-164 BPM, LPF/HPF sweeps, cassette pitch bends, pentatonic riffs,
- * power-chord stabs, and chaos cowbell/overdrive) that stops dead on BUSTED!
+ * and a sample-accurate lookahead Web Audio Cyber-Retrowave soundtrack engine
+ * (The Midnight / Gunship / Timecop1983 style) driven dynamically by MusicReactor
+ * (tempo boost, LPF/HPF sweeps, cassette pitch bends, pentatonic synth riffs,
+ * 80s brass power-chord stabs, and chaos overdrive) that stops dead on BUSTED!
  */
 export class SfxEngine {
   private readonly ctx: AudioContext;
   private readonly dest: AudioNode;
   private readonly reactor: MusicReactor;
+  private readonly retrowave: RetrowaveEngine;
   private sfxBuffers = new Map<string, AudioBuffer>();
   private noiseBuffer: AudioBuffer | null = null;
 
@@ -63,6 +65,22 @@ export class SfxEngine {
     this.musicBus.connect(this.musicLpf);
     this.musicLpf.connect(this.musicHpf);
     this.musicHpf.connect(destination);
+
+    this.retrowave = new RetrowaveEngine(ctx, this.musicBus, this.ensureNoiseBuffer());
+  }
+
+  getCurrentTrack(): RetrowaveTrack {
+    return this.retrowave.getCurrentTrack();
+  }
+
+  nextTrack(): RetrowaveTrack {
+    this.musicStep = 0;
+    return this.retrowave.nextTrack();
+  }
+
+  setTrackIndex(index: number): RetrowaveTrack {
+    this.musicStep = 0;
+    return this.retrowave.setTrackIndex(index);
   }
 
   setMuted(muted: boolean): void {
@@ -234,193 +252,28 @@ export class SfxEngine {
 
   private scheduleMusicStep(idx: number, t: number): void {
     const frame = this.reactor.getTelemetry();
-    const dropTwang = this.reactor.consumeDropTwangStep();
+    const dropLeadAndHats = this.reactor.consumeDropTwangStep();
     if (this.muted) return;
-
-    const pitchMul = frame.pitchMultiplier;
-    const drive = frame.overdriveAmount;
-
-    // 1. Plucky upright country bass on quarter beats (adds gritty overtone under chaos overdrive)
-    if (idx % 2 === 0) {
-      const bassFreq = BASS_SEQ[idx] * pitchMul;
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(bassFreq, t);
-      g.gain.setValueAtTime(0.45 + drive * 0.08, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.19);
-      osc.connect(g);
-      g.connect(this.musicBus);
-      osc.start(t);
-      osc.stop(t + 0.2);
-
-      if (drive > 0.05) {
-        const grit = this.ctx.createOscillator();
-        const gritFlt = this.ctx.createBiquadFilter();
-        const gritGain = this.ctx.createGain();
-        grit.type = 'sawtooth';
-        grit.frequency.setValueAtTime(bassFreq * 2, t);
-        gritFlt.type = 'lowpass';
-        gritFlt.frequency.value = 520 + drive * 950;
-        gritGain.gain.setValueAtTime(0.08 + drive * 0.1, t);
-        gritGain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
-        grit.connect(gritFlt);
-        gritFlt.connect(gritGain);
-        gritGain.connect(this.musicBus);
-        grit.start(t);
-        grit.stop(t + 0.15);
-      }
-    }
-
-    // 2. Telecaster/banjo twang offbeats (silenced during demolition beat-drop; doubles up at 3+ stars)
-    if (!dropTwang && (idx % 2 === 1 || this.musicWantedStars >= 3)) {
-      const osc = this.ctx.createOscillator();
-      const flt = this.ctx.createBiquadFilter();
-      const g = this.ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(TWANG_SEQ[idx] * pitchMul, t);
-      flt.type = 'bandpass';
-      flt.frequency.value = 1850 + drive * 520;
-      flt.Q.value = 1.6 + drive * 1.1;
-      const amp = (idx % 2 === 1 ? 0.22 : 0.11) * (1 + drive * 0.22);
-      g.gain.setValueAtTime(amp, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
-      osc.connect(flt);
-      flt.connect(g);
-      g.connect(this.musicBus);
-      osc.start(t);
-      osc.stop(t + 0.15);
-    }
-
-    // 3. Soft train-beat kick drum (enters at 2+ stars)
-    if (this.musicWantedStars >= 2 && idx % 4 === 0) {
-      const kickMul = Math.max(0.7, Math.min(1.1, pitchMul));
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(118 * kickMul, t);
-      osc.frequency.exponentialRampToValueAtTime(42 * kickMul, t + 0.11);
-      g.gain.setValueAtTime(0.36 + drive * 0.06, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
-      osc.connect(g);
-      g.connect(this.musicBus);
-      osc.start(t);
-      osc.stop(t + 0.14);
-    }
-
-    // 4. Brushed snare / train-beat hi-hat (silenced during demolition beat-drop; busier at 4+ stars!)
-    const hatAccent = idx % 4 === 2;
-    if (!dropTwang && (hatAccent || this.musicWantedStars >= 4)) {
-      const src = this.ctx.createBufferSource();
-      src.buffer = this.ensureNoiseBuffer();
-      const flt = this.ctx.createBiquadFilter();
-      flt.type = 'highpass';
-      flt.frequency.value = hatAccent ? 2800 : 5200;
-      const g = this.ctx.createGain();
-      g.gain.setValueAtTime(hatAccent ? 0.18 : 0.08, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + (hatAccent ? 0.085 : 0.045));
-      src.connect(flt);
-      flt.connect(g);
-      g.connect(this.musicBus);
-      src.start(t, Math.random() * 0.8, 0.1);
-    }
-
-    // 5. Rhythmic outlaw cowbell accent unlocked during high combo or chrome bumper overdrive
-    if (frame.cowbellEnabled && !dropTwang && (idx % 4 === 0 || idx % 8 === 6)) {
-      const cbFilter = this.ctx.createBiquadFilter();
-      cbFilter.type = 'bandpass';
-      cbFilter.frequency.value = 920;
-      cbFilter.Q.value = 3.0;
-      const cbGain = this.ctx.createGain();
-      const accent = idx % 4 === 0 ? 0.14 : 0.09;
-      cbGain.gain.setValueAtTime(accent, t);
-      cbGain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
-      cbFilter.connect(cbGain);
-      cbGain.connect(this.musicBus);
-
-      const sq1 = this.ctx.createOscillator();
-      const sq2 = this.ctx.createOscillator();
-      sq1.type = 'square';
-      sq2.type = 'square';
-      sq1.frequency.setValueAtTime(540 * pitchMul, t);
-      sq2.frequency.setValueAtTime(800 * pitchMul, t);
-      sq1.connect(cbFilter);
-      sq2.connect(cbFilter);
-      sq1.start(t);
-      sq2.start(t);
-      sq1.stop(t + 0.1);
-      sq2.stop(t + 0.1);
-    }
+    this.retrowave.scheduleStep(idx, t, frame, this.musicWantedStars, dropLeadAndHats);
   }
 
-  /** Ascending Telecaster blues-pentatonic riff pluck fired on light guardrail/prop streaks. */
+  /** Ascending E-minor pentatonic synth-arp pluck fired on light guardrail/prop streaks. */
   playCollisionRiffNote(hz: number): void {
     if (this.muted || !Number.isFinite(hz) || hz <= 0) return;
-    const t = this.ctx.currentTime;
-    const flt = this.ctx.createBiquadFilter();
-    flt.type = 'bandpass';
-    flt.frequency.setValueAtTime(Math.max(1200, hz * 3.1), t);
-    flt.frequency.exponentialRampToValueAtTime(Math.max(850, hz * 1.9), t + 0.18);
-    flt.Q.value = 2.0;
-
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(0.001, t);
-    g.gain.linearRampToValueAtTime(0.22, t + 0.004);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
-
-    flt.connect(g);
-    g.connect(this.dest);
-
-    const saw = this.ctx.createOscillator();
-    const tri = this.ctx.createOscillator();
-    saw.type = 'sawtooth';
-    tri.type = 'triangle';
-    saw.frequency.setValueAtTime(hz, t);
-    tri.frequency.setValueAtTime(hz * 1.003, t);
-    saw.connect(flt);
-    tri.connect(flt);
-    saw.start(t);
-    tri.start(t);
-    saw.stop(t + 0.24);
-    tri.stop(t + 0.24);
+    this.retrowave.playSynthRiffNote(hz, this.dest);
   }
 
-  /** In-key power-chord stab (root + 5th + octave) punched on medium/heavy/demolition/landing impacts. */
+  /** In-key 80s synth-brass power-chord stab punched on medium/heavy/demolition/landing impacts. */
   playImpactChordStab(rootHz: number, intensity = 0.75): void {
     if (this.muted || !Number.isFinite(rootHz) || rootHz <= 0) return;
-    const t = this.ctx.currentTime;
-    const amp = Math.max(0.05, Math.min(0.32, intensity * 0.26));
-
-    const flt = this.ctx.createBiquadFilter();
-    flt.type = 'lowpass';
-    flt.frequency.setValueAtTime(rootHz * 14, t);
-    flt.frequency.exponentialRampToValueAtTime(rootHz * 2.8, t + 0.34);
-    flt.Q.value = 1.6;
-
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(0.001, t);
-    g.gain.linearRampToValueAtTime(amp, t + 0.007);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
-
-    flt.connect(g);
-    g.connect(this.dest);
-
-    const ratios = [1, 1.498, 2];
-    for (let i = 0; i < ratios.length; i++) {
-      const osc = this.ctx.createOscillator();
-      osc.type = i === 0 ? 'triangle' : 'sawtooth';
-      osc.frequency.setValueAtTime(rootHz * ratios[i], t);
-      osc.detune.value = i === 1 ? -4 : i === 2 ? 4 : 0;
-      osc.connect(flt);
-      osc.start(t);
-      osc.stop(t + 0.4);
-    }
+    this.retrowave.playBrassChordStab(rootHz, intensity, this.dest);
   }
 
   startChaseGroove(): void {
     this.stopAftermath();
     this.stopChaseGroove();
     this.reactor.reset();
+    this.retrowave.resetPhraseState();
     const t = this.ctx.currentTime;
     this.musicLpf.frequency.cancelScheduledValues(t);
     this.musicLpf.frequency.setValueAtTime(18000, t);
@@ -439,9 +292,9 @@ export class SfxEngine {
         this.nextNoteTime = this.ctx.currentTime + 0.02;
       }
       while (this.nextNoteTime < this.ctx.currentTime + SCHEDULE_AHEAD_SEC) {
-        this.scheduleMusicStep(this.musicStep % 16, this.nextNoteTime);
+        this.scheduleMusicStep(this.musicStep, this.nextNoteTime);
         this.musicStep++;
-        this.nextNoteTime += this.reactor.getTelemetry().stepDurationSec;
+        this.nextNoteTime += this.retrowave.getSixteenthStepSec(this.reactor.getTelemetry().bpm);
       }
     }, 25);
   }
