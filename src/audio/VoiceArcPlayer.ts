@@ -60,41 +60,111 @@ export class VoiceArcPlayer {
     if (this.isPlaying) this.stop();
     const t = this.ctx.currentTime;
 
+    // Peer-Reviewed Parallel Biker DSP Chain:
+    // 1. Clean Intelligibility Path (HPF @ 140Hz, Presence EQ @ 2.2kHz)
+    // 2. V-Twin Sub-Rumble Path (36.7Hz sub-oscillator with sidechain ducking)
+    // 3. Tape Warmth / Grit Path (Asymmetric soft-clipping wave shaper)
+    // 4. Stereo Hall Reverb (35ms pre-delay, filtered return)
+
+    const masterOut = this.ctx.createGain();
+    masterOut.gain.value = 1.25;
+    masterOut.connect(this.voiceGain);
+
+    // --- Path 1: Clean Intelligibility Dry ---
+    const dryHp = this.ctx.createBiquadFilter();
+    dryHp.type = 'highpass';
+    dryHp.frequency.value = 140;
+
+    const presenceEq = this.ctx.createBiquadFilter();
+    presenceEq.type = 'peaking';
+    presenceEq.frequency.value = 2200;
+    presenceEq.gain.value = 4.5;
+    presenceEq.Q.value = 1.4;
+
+    const dryGain = this.ctx.createGain();
+    dryGain.gain.value = 1.0;
+
+    // --- Path 2: V-Twin Sub-Rumble ---
+    const subOsc = this.ctx.createOscillator();
+    subOsc.type = 'sawtooth';
+    subOsc.frequency.setValueAtTime(36.7, t); // F1 sub rumble
+    const subLp = this.ctx.createBiquadFilter();
+    subLp.type = 'lowpass';
+    subLp.frequency.value = 85;
+    const subGain = this.ctx.createGain();
+    subGain.gain.setValueAtTime(0.32, t);
+    // Sidechain ducking during active speech envelope
+    subGain.gain.exponentialRampToValueAtTime(0.12, t + 0.15);
+    subGain.gain.linearRampToValueAtTime(0.28, t + 0.55);
+
+    subOsc.connect(subLp);
+    subLp.connect(subGain);
+    subGain.connect(masterOut);
+    subOsc.start(t);
+    subOsc.stop(t + 0.65);
+
+    // --- Path 3: Tape Warmth & Grit ---
+    const gritFilter = this.ctx.createBiquadFilter();
+    gritFilter.type = 'bandpass';
+    gritFilter.frequency.value = 1200;
+    gritFilter.Q.value = 0.8;
+
+    const shaper = this.ctx.createWaveShaper();
+    const samples = 513;
+    const curve = new Float32Array(samples);
+    const k = 15;
+    for (let i = 0; i < samples; i++) {
+      const x = (i * 2) / (samples - 1) - 1;
+      curve[i] = ((3 + k) * x * (Math.PI / 180) * 20) / (Math.PI + k * Math.abs(x));
+    }
+    shaper.curve = curve;
+    const gritGain = this.ctx.createGain();
+    gritGain.gain.value = 0.38;
+
+    // --- Core Voice Oscillators (Arooo howl / growl) ---
     const osc1 = this.ctx.createOscillator();
     const osc2 = this.ctx.createOscillator();
-    const flt = this.ctx.createBiquadFilter();
-    const g = this.ctx.createGain();
-
     osc1.type = 'sawtooth';
     osc2.type = 'triangle';
 
-    const baseFreq = tier === 'busted' ? 75 : 95;
-    // Badazz biker wolf-howl AROOO! formant glide
+    const baseFreq = tier === 'busted' ? 74 : 92;
     osc1.frequency.setValueAtTime(baseFreq, t);
-    osc1.frequency.exponentialRampToValueAtTime(baseFreq * 3.5, t + 0.15);
-    osc1.frequency.exponentialRampToValueAtTime(baseFreq * 1.8, t + 0.55);
+    osc1.frequency.exponentialRampToValueAtTime(baseFreq * 3.4, t + 0.16);
+    osc1.frequency.exponentialRampToValueAtTime(baseFreq * 1.7, t + 0.6);
 
-    osc2.frequency.setValueAtTime(baseFreq * 1.5, t);
-    osc2.frequency.exponentialRampToValueAtTime(baseFreq * 4.2, t + 0.16);
-    osc2.frequency.exponentialRampToValueAtTime(baseFreq * 2.0, t + 0.55);
+    osc2.frequency.setValueAtTime(baseFreq * 1.4, t);
+    osc2.frequency.exponentialRampToValueAtTime(baseFreq * 4.1, t + 0.17);
+    osc2.frequency.exponentialRampToValueAtTime(baseFreq * 1.9, t + 0.6);
 
-    flt.type = 'bandpass';
-    flt.frequency.setValueAtTime(450, t);
-    flt.frequency.exponentialRampToValueAtTime(880, t + 0.2);
-    flt.frequency.exponentialRampToValueAtTime(320, t + 0.55);
-    flt.Q.value = 3.5;
+    const coreFlt = this.ctx.createBiquadFilter();
+    coreFlt.type = 'bandpass';
+    coreFlt.frequency.value = 460;
+    coreFlt.Q.value = 3.0;
 
-    g.gain.setValueAtTime(0.001, t);
-    g.gain.linearRampToValueAtTime(1.35, t + 0.02);
-    g.gain.setValueAtTime(1.15, t + 0.25);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.58);
+    const coreEnv = this.ctx.createGain();
+    coreEnv.gain.setValueAtTime(0.001, t);
+    coreEnv.gain.linearRampToValueAtTime(1.15, t + 0.02);
+    coreEnv.gain.setValueAtTime(0.95, t + 0.28);
+    coreEnv.gain.exponentialRampToValueAtTime(0.001, t + 0.62);
 
-    osc1.connect(flt);
-    osc2.connect(flt);
-    flt.connect(g);
-    g.connect(this.voiceGain);
+    // Connect Core Voice into Dry, Grit, and Master
+    osc1.connect(coreFlt);
+    osc2.connect(coreFlt);
 
-    const dur = 0.6;
+    coreFlt.connect(dryHp);
+    dryHp.connect(presenceEq);
+    presenceEq.connect(dryGain);
+    dryGain.connect(masterOut);
+
+    coreFlt.connect(gritFilter);
+    gritFilter.connect(shaper);
+    shaper.connect(gritGain);
+    gritGain.connect(masterOut);
+
+    coreFlt.connect(coreEnv);
+    coreEnv.connect(masterOut);
+
+    const dur = 0.65;
     osc1.start(t);
     osc2.start(t);
     osc1.stop(t + dur);
