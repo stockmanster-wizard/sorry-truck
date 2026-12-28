@@ -143,9 +143,18 @@ export class AudioEngine {
     this.sfx?.playNearMissWhoosh();
   }
 
+  setEngineProfile(profile: 'diesel' | 'vtwin'): void {
+    this.sfx?.setEngineProfile(profile);
+  }
+
   playAirHorn(): void {
     if (this.muted) return;
     this.sfx?.playAirHorn();
+  }
+
+  playChopperRevHowl(): void {
+    if (this.muted) return;
+    this.sfx?.playChopperRevHowl();
   }
 
   playTireBlowout(): void {

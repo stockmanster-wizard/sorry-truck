@@ -7,6 +7,7 @@ import type { JobFormDef, JobFormTier } from '../core/JobFormManager';
 import type { TruckDamageSnapshot } from '../core/TruckDamageModel';
 import type { TruckVariant } from '../entities/SorryTruck';
 import { getBroadcastLookShortLabel, type PhotoFilter } from './PhotoMode';
+import { getRigFlavor } from '../core/VariantFlavor';
 import { localRadarCoords } from '../world/PlanetMath';
 
 export interface HudCallbacks {
@@ -72,6 +73,9 @@ export class HudOverlay {
   private prevJobFormKey = '';
   private prevWheelKey = '';
   private prevBlownCount = 0;
+  private facecamHeaderLabel!: HTMLElement;
+  private apologyMainEl!: HTMLElement;
+  private currentRig: TruckVariant = 'skull';
   private currentGraphicsQuality: GraphicsQuality = 'classic';
   private muteHandler: () => void = () => {};
   private camLabelEl!: HTMLElement;
@@ -173,6 +177,20 @@ export class HudOverlay {
                   <span class="rig-card-text">
                     <span class="rig-card-name">PIT VIPER</span>
                     <span class="rig-card-sub">Chrome Aero &middot; Neon Pink</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  class="rig-card"
+                  id="btn-rig-the-pack"
+                  data-rig="the-pack"
+                  role="radio"
+                  aria-checked="false"
+                >
+                  <span class="rig-swatch rig-swatch-the-pack" aria-hidden="true"></span>
+                  <span class="rig-card-text">
+                    <span class="rig-card-name">THE PACK</span>
+                    <span class="rig-card-sub">Flame Chopper &middot; Badazz</span>
                   </span>
                 </button>
               </div>
@@ -286,7 +304,7 @@ export class HudOverlay {
           <div class="facecam-frame" id="facecam-frame">
             <div class="facecam-header">
               <span class="facecam-dot"></span>
-              <span>CAB CAM</span>
+              <span id="facecam-header-label">CAB CAM</span>
             </div>
             <div class="facecam-viewport" id="facecam-viewport">
               <div class="facecam-scanlines"></div>
@@ -325,7 +343,9 @@ export class HudOverlay {
     this.boxedBox = this.root.querySelector('#hud-boxed-box')!;
     this.boxedFill = this.root.querySelector('#hud-boxed-fill')!;
     this.apologyBtn = this.root.querySelector('#btn-hud-sorry')!;
+    this.apologyMainEl = this.apologyBtn.querySelector('.sorry-cta-main')!;
     this.apologySubEl = this.apologyBtn.querySelector('.sorry-cta-sub')!;
+    this.facecamHeaderLabel = this.root.querySelector('#facecam-header-label')!;
     this.muteBtn = this.root.querySelector('#btn-mute')!;
     this.muteBtnIcon = this.muteBtn.querySelector('.mute-icon')!;
     this.muteBtnLabel = this.muteBtn.querySelector('.mute-label')!;
@@ -384,7 +404,7 @@ export class HudOverlay {
     for (const btn of this.truckChoiceBtns) {
       btn.addEventListener('click', () => {
         const rig = btn.dataset.rig as TruckVariant | undefined;
-        if (rig !== 'skull' && rig !== 'pit-viper') return;
+        if (rig !== 'skull' && rig !== 'pit-viper' && rig !== 'the-pack') return;
         this.setSelectedTruck(rig);
         cb.onSelectTruck?.(rig);
       });
@@ -452,11 +472,17 @@ export class HudOverlay {
   }
 
   setSelectedTruck(variant: TruckVariant): void {
+    this.currentRig = variant;
     for (const btn of this.truckChoiceBtns) {
       const selected = btn.dataset.rig === variant;
       btn.classList.toggle('is-selected', selected);
       btn.setAttribute('aria-checked', selected ? 'true' : 'false');
     }
+    this.activeHud.dataset.rig = variant;
+    const flavor = getRigFlavor(variant);
+    this.facecamHeaderLabel.textContent = flavor.facecamLabel;
+    this.apologyMainEl.textContent = flavor.sorryBtnMain;
+    this.prevFacecamStatus = '';
   }
 
   setGraphicsQuality(quality: GraphicsQuality): void {
@@ -536,13 +562,14 @@ export class HudOverlay {
       this.prevBustedCam = busted;
     }
 
-    let statusText = 'POLITE';
-    if (busted) statusText = 'BUSTED...';
-    else if (isWincing) statusText = 'WINCE!!';
-    else if (jawOpen01 > 0.25) statusText = "I'M SORRRY!!";
-    else if (snap.vocalTier === 't4') statusText = 'EXHAUSTED';
-    else if (snap.vocalTier === 't3') statusText = 'SPIRALING';
-    else if (snap.vocalTier === 't2') statusText = 'PANICKING';
+    const flavor = getRigFlavor(this.currentRig);
+    let statusText = flavor.facecamIdle;
+    if (busted) statusText = flavor.facecamBusted;
+    else if (isWincing) statusText = flavor.facecamWince;
+    else if (jawOpen01 > 0.25) statusText = flavor.facecamYell;
+    else if (snap.vocalTier === 't4') statusText = flavor.facecamTiers[3];
+    else if (snap.vocalTier === 't3') statusText = flavor.facecamTiers[2];
+    else if (snap.vocalTier === 't2') statusText = flavor.facecamTiers[1];
 
     if (statusText !== this.prevFacecamStatus) {
       this.facecamStatusEl.textContent = statusText;

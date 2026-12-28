@@ -271,9 +271,9 @@ body {
 .rig-picker {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   padding-left: 8px;
-  max-width: 340px;
+  max-width: 540px;
 }
 
 .rig-picker-label {
@@ -286,9 +286,9 @@ body {
 }
 
 .rig-picker-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  flex-wrap: nowrap;
 }
 
 .rig-card {
@@ -329,6 +329,13 @@ body {
     5px 5px 0 var(--ink);
 }
 
+.rig-card[data-rig='the-pack'].is-selected {
+  border-color: #ff6a00;
+  box-shadow:
+    0 0 16px rgba(255, 106, 0, 0.55),
+    5px 5px 0 var(--ink);
+}
+
 .rig-swatch {
   width: 24px;
   height: 24px;
@@ -343,6 +350,44 @@ body {
 
 .rig-swatch-pit-viper {
   background: linear-gradient(135deg, #00e5ff 0%, #ffe600 35%, #ff0062 68%, #ff47e8 100%);
+}
+
+.rig-swatch-the-pack {
+  background: linear-gradient(135deg, #18141a 0%, #ff3b00 45%, #ff9900 72%, #fff08a 100%);
+}
+
+/* THE_PACK in-game HUD theme (zero layout shift: pure color/accent/WordArt swap) */
+.active-hud[data-rig='the-pack'] .facecam-frame {
+  border-color: #ff6a00;
+  box-shadow:
+    0 0 16px rgba(255, 90, 0, 0.42),
+    4px 4px 0 var(--ink);
+}
+
+.active-hud[data-rig='the-pack'] .facecam-dot,
+.active-hud[data-rig='the-pack'] .facecam-wave span {
+  background: #ff6a00;
+  box-shadow: 0 0 6px #ff6a00;
+}
+
+.active-hud[data-rig='the-pack'] .facecam-status {
+  color: #ffe066;
+}
+
+.active-hud[data-rig='the-pack'] .sorry-cta-btn {
+  background: linear-gradient(180deg, #2a1410 0%, #140a08 100%);
+  border-color: #ff6a00;
+  box-shadow:
+    0 0 18px rgba(255, 90, 0, 0.5),
+    5px 5px 0 var(--ink);
+}
+
+.active-hud[data-rig='the-pack'] .sorry-cta-main {
+  background: linear-gradient(180deg, #fff48f 0%, #ff8800 55%, #e11d00 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(2px 2px 0 #000);
 }
 
 .gfx-picker {
@@ -426,16 +471,18 @@ body {
 
 .rig-card-name {
   font-family: var(--font-display);
-  font-size: 0.9rem;
-  letter-spacing: 0.05em;
-  line-height: 1.1;
+  font-size: 0.84rem;
+  letter-spacing: 0.04em;
+  line-height: 1.05;
+  white-space: nowrap;
   color: var(--cream);
 }
 
 .rig-card-sub {
   font-family: var(--font-mono);
-  font-size: 0.66rem;
-  letter-spacing: 0.04em;
+  font-size: 0.56rem;
+  letter-spacing: 0.02em;
+  line-height: 1.15;
   color: rgba(247, 243, 227, 0.78);
 }
 
@@ -2349,18 +2396,20 @@ dialog::backdrop {
   }
 
   .rig-card {
-    flex: 1;
-    padding: 5px 8px;
-    gap: 6px;
+    padding: 6px 5px;
+    gap: 5px;
+    justify-content: center;
+    min-height: 40px;
   }
 
   .rig-swatch {
-    width: 20px;
-    height: 20px;
+    width: 16px;
+    height: 16px;
   }
 
   .rig-card-name {
-    font-size: 0.78rem;
+    font-size: 0.68rem;
+    white-space: nowrap;
   }
 
   .rig-card-sub {
@@ -2561,18 +2610,24 @@ dialog::backdrop {
     display: none;
   }
 
-  .rig-card {
-    padding: 5px 8px;
+  .rig-picker-row {
+    grid-template-columns: repeat(3, auto);
     gap: 6px;
   }
 
+  .rig-card {
+    padding: 5px 8px;
+    gap: 5px;
+  }
+
   .rig-swatch {
-    width: 18px;
-    height: 18px;
+    width: 14px;
+    height: 14px;
   }
 
   .rig-card-name {
-    font-size: 0.76rem;
+    font-size: 0.64rem;
+    white-space: nowrap;
   }
 
   .gfx-pill {

@@ -20,13 +20,16 @@ import type { StaticBuildingCollider } from '../world/DistrictSpawner';
 import { computeWallSlideResponse, resolveTruckCapsuleBuilding } from '../world/CollisionMath';
 import type { ParticleSystem } from '../render/ParticleSystem';
 import { buildPitViperTruckModel } from './PitViperTruckModel';
+import { buildThePackChopperModel } from './ThePackChopperModel';
+import { ChopperMechanic } from '../core/ChopperMechanic';
+import { getRigFlavor } from '../core/VariantFlavor';
 
-export type TruckVariant = 'skull' | 'pit-viper';
+export type TruckVariant = 'skull' | 'pit-viper' | 'the-pack';
 
 export const TRUCK_VARIANT_STORAGE_KEY = 'sorry_truck_rig';
 
 export function isValidTruckVariant(value: unknown): value is TruckVariant {
-  return value === 'skull' || value === 'pit-viper';
+  return value === 'skull' || value === 'pit-viper' || value === 'the-pack';
 }
 
 export function loadSavedTruckVariant(): TruckVariant {
@@ -185,6 +188,9 @@ export class SorryTruck {
   private bustedPoseActive = false;
   private chromeInvincibleActive = false;
   private headlightsIntactState = true;
+  private readonly chopperMechanic = new ChopperMechanic();
+  private wheeliePitchRad = 0;
+  private clibbinsWobble = 0;
 
   // Kinematic Rapier collider so dynamic props & police cars feel physical truck mass
   private body: RAPIER.RigidBody | null = null;
@@ -522,6 +528,13 @@ export class SorryTruck {
       }
       return pitViperModel;
     }
+    if (variant === 'the-pack') {
+      const packModel = buildThePackChopperModel();
+      this.prepareModel(packModel);
+      this.variantModels.set('the-pack', packModel);
+      this.group.add(packModel);
+      return packModel;
+    }
     return undefined;
   }
 
@@ -750,9 +763,20 @@ export class SorryTruck {
     if (activeModel) {
       this.bindActiveModelNodes(activeModel);
     }
-    const defaultBlastHex = variant === 'pit-viper' ? 0xff2bd6 : 0x39ff14;
-    this.shockwaveRingMat.uniforms.uColor.value.setHex(defaultBlastHex);
-    this.shockwaveEchoMat.uniforms.uColor.value.setHex(defaultBlastHex);
+    const defaultBlastHex = variant === 'pit-viper' ? 0xff2bd6 : variant === 'the-pack' ? 0xff9900 : 0x39ff14;
+    if (this.shockwaveRingMat?.uniforms?.uColor) {
+      this.shockwaveRingMat.uniforms.uColor.value.setHex(defaultBlastHex);
+    }
+    if (this.shockwaveEchoMat?.uniforms?.uColor) {
+      this.shockwaveEchoMat.uniforms.uColor.value.setHex(defaultBlastHex);
+    }
+    const ringMat = this.shockwaveRing?.material as THREE.MeshBasicMaterial;
+    if (ringMat && ringMat.color) {
+      ringMat.color.setHex(getRigFlavor(variant).shockwaveHex);
+    }
+    this.chopperMechanic.reset();
+    this.wheeliePitchRad = 0;
+    this.clibbinsWobble = 0;
 
     // Sync current visual state onto the newly active rig
     if (this.damageStage1) this.damageStage1.visible = this.currentHealth01 < 0.70 || this.bustedPoseActive;
@@ -823,6 +847,9 @@ export class SorryTruck {
     this.altitude = 0;
     this.altVel = 0;
     this.airborneTime = 0;
+    this.chopperMechanic.reset();
+    this.wheeliePitchRad = 0;
+    this.clibbinsWobble = 0;
     if (this.damageStage1) this.damageStage1.visible = false;
     if (this.damageStage2) this.damageStage2.visible = false;
     if (this.headlightsIntact) this.headlightsIntact.visible = true;
@@ -915,6 +942,20 @@ export class SorryTruck {
     const wince = this.getWince01();
     const jitterX = wince > 0.01 ? (Math.random() - 0.5) * 0.24 * wince : 0;
     const jitterY = wince > 0.01 ? (Math.random() - 0.5) * 0.20 * wince : 0;
+
+    if (this.activeVariant === 'the-pack') {
+      outPos
+        .copy(this.pos)
+        .addScaledVector(fwd, 2.75)
+        .addScaledVector(right, 0.72 + jitterX * 0.65)
+        .addScaledVector(up, 2.86 + jitterY * 0.65);
+      outLook
+        .copy(this.pos)
+        .addScaledVector(fwd, -0.35)
+        .addScaledVector(up, 2.66);
+      outUp.copy(up);
+      return;
+    }
 
     outPos
       .copy(this.pos)
@@ -1064,8 +1105,9 @@ export class SorryTruck {
         mat.emissive.setHex(0xffae00);
         mat.emissiveIntensity = base * 1.6;
       } else if (mat.name === 'GlowingEyePupil') {
-        mat.color.setHex(0x47ff26);
-        mat.emissive.setHex(0x47ff26);
+        const eyeHex = this.activeVariant === 'the-pack' ? 0xff7b00 : 0x47ff26;
+        mat.color.setHex(eyeHex);
+        mat.emissive.setHex(eyeHex);
         mat.emissiveIntensity = base * h;
       } else {
         mat.color.copy(origColor);
@@ -1103,7 +1145,14 @@ export class SorryTruck {
     onBuildingBounce?: (info: BuildingBounceInfo) => void,
     extraSpinYawRad = 0,
     buffs?: TruckPowerupState,
-  ): { isDrifting: boolean; bareRims: boolean; landedBigAir: boolean } {
+    onGrass = false,
+  ): {
+    isDrifting: boolean;
+    bareRims: boolean;
+    landedBigAir: boolean;
+    wheelieCallout: boolean;
+    clibbinsTriggered: boolean;
+  } {
     this.simTime += dt;
     this.extraSpinYawRad = extraSpinYawRad;
     const speedMult = Math.max(1.0, buffs?.speedMultiplier ?? 1.0);
@@ -1205,7 +1254,13 @@ export class SorryTruck {
         const hoodPos = this.pos.clone().addScaledVector(this.forward, 2.2).addScaledVector(up, 2.0);
         particles.emitExhaustSmoke(hoodPos, up, false);
       }
-      return { isDrifting: false, bareRims: true, landedBigAir: false };
+      this.wheeliePitchRad = 0;
+      this.clibbinsWobble = 0;
+      if (this.activeVariant === 'the-pack') {
+        this.bodyRoll = THREE.MathUtils.lerp(this.bodyRoll, 0.88, 1 - Math.exp(-6 * dt));
+        this.syncTransform(true);
+      }
+      return { isDrifting: false, bareRims: true, landedBigAir: false, wheelieCallout: false, clibbinsTriggered: false };
     }
 
     // 1. Arcade steering around local planet normal
@@ -1312,20 +1367,48 @@ export class SorryTruck {
 
     this.speed = this.velocity.length();
     this.wheelSpin += fwdSpeed * dt * 1.9;
+    const isChopper = this.activeVariant === 'the-pack';
+    let wheelieCallout = false;
+    let clibbinsTriggered = false;
+    if (isChopper) {
+      const frame = this.chopperMechanic.step({
+        dt,
+        speed: this.speed,
+        steer: input.steer,
+        driftHeld: input.drift,
+        airborne: this.altitude > 0.15,
+        onGrass,
+      });
+      this.wheeliePitchRad = frame.wheeliePitchRad;
+      this.clibbinsWobble = frame.clibbinsWobble;
+      wheelieCallout = frame.wheelieCalloutTriggered;
+      clibbinsTriggered = frame.clibbinsTriggered;
+    } else {
+      this.wheeliePitchRad = 0;
+      this.clibbinsWobble = 0;
+    }
+
     const targetSteerAngle = THREE.MathUtils.clamp(-input.steer * 0.48, -0.52, 0.52);
     this.steerVisualAngle = THREE.MathUtils.lerp(
       this.steerVisualAngle,
       targetSteerAngle,
       1 - Math.exp(-12 * dt),
     );
-    const targetRoll = THREE.MathUtils.clamp(-input.steer * (isDrifting ? 0.19 : 0.09) * (this.speed / 24), -0.22, 0.22);
-    this.bodyRoll = THREE.MathUtils.lerp(this.bodyRoll, targetRoll, 1 - Math.exp(-8 * dt));
+    const targetRoll = isChopper
+      ? THREE.MathUtils.clamp(
+          input.steer * (isDrifting ? 0.44 : 0.34) * Math.min(1, this.speed / 18) +
+            this.clibbinsWobble * 0.24,
+          -0.48,
+          0.48,
+        )
+      : THREE.MathUtils.clamp(-input.steer * (isDrifting ? 0.19 : 0.09) * (this.speed / 24), -0.22, 0.22);
+    this.bodyRoll = THREE.MathUtils.lerp(this.bodyRoll, targetRoll, 1 - Math.exp(-(isChopper ? 10 : 8) * dt));
 
     this.syncTransform();
 
     // Steer front WheelPivots on Y-axis & roll child Wheel* meshes on X-axis
     if (this.wheelPivotFL) this.wheelPivotFL.rotation.y = this.steerVisualAngle;
-    if (this.wheelPivotFR) this.wheelPivotFR.rotation.y = this.steerVisualAngle;
+    if (this.wheelPivotFR && !isChopper) this.wheelPivotFR.rotation.y = this.steerVisualAngle;
     for (const w of this.wheelNodes) {
       w.rotation.x = -this.wheelSpin;
     }
@@ -1333,6 +1416,7 @@ export class SorryTruck {
     // 4. Emit glowing orange rim sparks & flames at EACH blown wheel's exact world position!
     const backDir = this.forward.clone().negate();
     this.sparkTimer += dt;
+<<<<<<< HEAD
     const anyBlownWheel = damageState ? damageState.blownCount > 0 : bareRims;
     if ((anyBlownWheel && this.speed > 5) || (isDrifting && this.speed > 10)) {
       const interval = anyBlownWheel ? 0.032 : 0.045;
@@ -1348,6 +1432,21 @@ export class SorryTruck {
                 if (this.speed > 16) particles.emitFlame(wPos, backDir, nextUp);
               }
             }
+=======
+    const chopperWheelie = isChopper && this.wheeliePitchRad > 0.12;
+    if ((bareRims && this.speed > 6) || (isDrifting && this.speed > 10) || chopperWheelie) {
+      const interval = bareRims || chopperWheelie ? 0.028 : 0.045;
+      if (this.sparkTimer >= interval) {
+        this.sparkTimer = 0;
+        if (isChopper) {
+          const rearWheel = this.pos
+            .clone()
+            .addScaledVector(this.forward, -1.65)
+            .addScaledVector(nextUp, 0.22);
+          particles.emitSparks(rearWheel, backDir, nextUp, bareRims || chopperWheelie ? 4 : 2);
+          if ((bareRims && this.speed > 14) || chopperWheelie || isDrifting) {
+            particles.emitFlame(rearWheel, backDir, nextUp);
+>>>>>>> a7048b0 (feat: add selectable THE_PACK flaming skeleton chopper rig)
           }
         } else {
           const fl = this.pos
@@ -1360,8 +1459,13 @@ export class SorryTruck {
             .addScaledVector(this.forward, 1.45)
             .addScaledVector(newRight, 1.15)
             .addScaledVector(nextUp, 0.22);
-          particles.emitSparks(fl, backDir, nextUp, 2);
-          particles.emitSparks(fr, backDir, nextUp, 2);
+          const sparkCount = bareRims ? 3 : 2;
+          particles.emitSparks(fl, backDir, nextUp, sparkCount);
+          particles.emitSparks(fr, backDir, nextUp, sparkCount);
+          if (bareRims && this.speed > 16) {
+            particles.emitFlame(fl, backDir, nextUp);
+            particles.emitFlame(fr, backDir, nextUp);
+          }
         }
       }
     }
@@ -1399,7 +1503,7 @@ export class SorryTruck {
       );
     }
 
-    return { isDrifting, bareRims, landedBigAir };
+    return { isDrifting, bareRims, landedBigAir, wheelieCallout, clibbinsTriggered };
   }
 
   private syncTransform(ditchTilt = false): void {
@@ -1420,10 +1524,11 @@ export class SorryTruck {
       const rollQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), displayRoll);
       this.group.quaternion.multiply(rollQ);
     }
-    if (!ditchTilt && (this.altitude > 0.05 || hornEnv > 0)) {
+    if (!ditchTilt && (this.altitude > 0.05 || hornEnv > 0 || this.wheeliePitchRad > 0.002)) {
       const pitchAmt =
         (this.altitude > 0.05 ? THREE.MathUtils.clamp(this.altVel * 0.026, -0.22, 0.34) : 0) +
-        Math.abs(hornBounce) * 0.09;
+        Math.abs(hornBounce) * 0.09 +
+        this.wheeliePitchRad;
       const pitchQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), pitchAmt);
       this.group.quaternion.multiply(pitchQ);
     }

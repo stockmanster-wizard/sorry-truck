@@ -25,6 +25,7 @@ export class SfxEngine {
   private noiseBuffer: AudioBuffer | null = null;
 
   private engineOsc: OscillatorNode | null = null;
+  private engineProfile: 'diesel' | 'vtwin' = 'diesel';
   private engineGain: GainNode | null = null;
   private rimGain: GainNode | null = null;
   private sirenOsc: OscillatorNode | null = null;
@@ -585,6 +586,62 @@ export class SfxEngine {
     osc.stop(t + 0.18);
   }
 
+  setEngineProfile(profile: 'diesel' | 'vtwin'): void {
+    this.engineProfile = profile;
+  }
+
+  /** V-twin shotgun-pipe rev blip layered with a resonant wolf howl ("AROOOOO!!"). */
+  playChopperRevHowl(): void {
+    if (this.muted) return;
+    const t = this.ctx.currentTime;
+
+    // 1. Guttural V-twin throttle blip
+    const revOsc = this.ctx.createOscillator();
+    revOsc.type = 'sawtooth';
+    revOsc.frequency.setValueAtTime(64, t);
+    revOsc.frequency.exponentialRampToValueAtTime(168, t + 0.14);
+    revOsc.frequency.exponentialRampToValueAtTime(72, t + 0.44);
+
+    const revFilter = this.ctx.createBiquadFilter();
+    revFilter.type = 'bandpass';
+    revFilter.frequency.setValueAtTime(360, t);
+    revFilter.Q.value = 2.2;
+
+    const revGain = this.ctx.createGain();
+    revGain.gain.setValueAtTime(0.001, t);
+    revGain.gain.linearRampToValueAtTime(0.28, t + 0.03);
+    revGain.gain.exponentialRampToValueAtTime(0.001, t + 0.46);
+
+    revOsc.connect(revFilter);
+    revFilter.connect(revGain);
+    revGain.connect(this.dest);
+    revOsc.start(t);
+    revOsc.stop(t + 0.48);
+
+    // 2. Resonant wolf howl glide (320 -> 740 -> 410 Hz)
+    const howlOsc = this.ctx.createOscillator();
+    howlOsc.type = 'triangle';
+    howlOsc.frequency.setValueAtTime(320, t + 0.04);
+    howlOsc.frequency.exponentialRampToValueAtTime(740, t + 0.28);
+    howlOsc.frequency.exponentialRampToValueAtTime(410, t + 0.72);
+
+    const howlFilter = this.ctx.createBiquadFilter();
+    howlFilter.type = 'bandpass';
+    howlFilter.frequency.setValueAtTime(820, t + 0.04);
+    howlFilter.Q.value = 3.8;
+
+    const howlGain = this.ctx.createGain();
+    howlGain.gain.setValueAtTime(0.001, t + 0.04);
+    howlGain.gain.linearRampToValueAtTime(0.22, t + 0.16);
+    howlGain.gain.exponentialRampToValueAtTime(0.001, t + 0.74);
+
+    howlOsc.connect(howlFilter);
+    howlFilter.connect(howlGain);
+    howlGain.connect(this.dest);
+    howlOsc.start(t + 0.04);
+    howlOsc.stop(t + 0.76);
+  }
+
   /** Authentic dual-tone semi-truck brass air horn with Doppler tail. */
   playAirHorn(): void {
     if (this.muted) return;
@@ -1120,6 +1177,12 @@ export class SfxEngine {
     if (this.engineOsc && this.engineGain) {
       if (silenced) {
         this.engineGain.gain.setTargetAtTime(0, t, this.muted ? 0.012 : 0.08);
+      } else if (this.engineProfile === 'vtwin') {
+        // 45-degree V-twin choppy "potato-potato" cadence
+        const lfoHz = 7.5 + speedRatio * 18;
+        const chop = 0.78 + 0.22 * Math.sin(t * Math.PI * 2 * lfoHz);
+        this.engineOsc.frequency.setTargetAtTime(34 + speedRatio * 94, t, 0.045);
+        this.engineGain.gain.setTargetAtTime((0.075 + speedRatio * 0.125) * chop, t, 0.04);
       } else {
         this.engineOsc.frequency.setTargetAtTime(42 + speedRatio * 64, t, 0.06);
         this.engineGain.gain.setTargetAtTime(0.06 + speedRatio * 0.11, t, 0.08);
