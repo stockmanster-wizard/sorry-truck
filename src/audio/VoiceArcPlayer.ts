@@ -56,6 +56,58 @@ export class VoiceArcPlayer {
     );
   }
 
+  playThePackVoice(tier: VocalTier): void {
+    if (this.isPlaying) this.stop();
+    const t = this.ctx.currentTime;
+
+    const osc1 = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    const flt = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+
+    osc1.type = 'sawtooth';
+    osc2.type = 'triangle';
+
+    const baseFreq = tier === 'busted' ? 75 : 95;
+    // Badazz biker wolf-howl AROOO! formant glide
+    osc1.frequency.setValueAtTime(baseFreq, t);
+    osc1.frequency.exponentialRampToValueAtTime(baseFreq * 3.5, t + 0.15);
+    osc1.frequency.exponentialRampToValueAtTime(baseFreq * 1.8, t + 0.55);
+
+    osc2.frequency.setValueAtTime(baseFreq * 1.5, t);
+    osc2.frequency.exponentialRampToValueAtTime(baseFreq * 4.2, t + 0.16);
+    osc2.frequency.exponentialRampToValueAtTime(baseFreq * 2.0, t + 0.55);
+
+    flt.type = 'bandpass';
+    flt.frequency.setValueAtTime(450, t);
+    flt.frequency.exponentialRampToValueAtTime(880, t + 0.2);
+    flt.frequency.exponentialRampToValueAtTime(320, t + 0.55);
+    flt.Q.value = 3.5;
+
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(1.35, t + 0.02);
+    g.gain.setValueAtTime(1.15, t + 0.25);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.58);
+
+    osc1.connect(flt);
+    osc2.connect(flt);
+    flt.connect(g);
+    g.connect(this.voiceGain);
+
+    const dur = 0.6;
+    osc1.start(t);
+    osc2.start(t);
+    osc1.stop(t + dur);
+    osc2.stop(t + dur);
+
+    this.isPlaying = true;
+    setTimeout(() => {
+      if (this.isPlaying) {
+        this.isPlaying = false;
+      }
+    }, dur * 1000);
+  }
+
   playTier(tier: VocalTier, interrupt = true): void {
     if (this.isPlaying && !interrupt) return;
     this.stop();
