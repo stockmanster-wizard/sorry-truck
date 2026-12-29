@@ -136,7 +136,7 @@ client.on('messageCreate', async (message) => {
   const content = message.content.toLowerCase();
 
   // Basic triggers
-  if (content.includes('wompybot') || content.includes('wompy')) {
+  if (content.includes('wompybot') || content.includes('wompy') || message.mentions.has(client.user)) {
     await message.reply("AROOO! Wompybot is here, crankin' the hog and ready to ride! 🏍️💀 Let's roll.");
     return;
   }
