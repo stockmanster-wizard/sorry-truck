@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: wompybot-sorry-truck
+    env: docker
+    region: oregon
+    plan: free
+    envVars:
+      - key: DISCORD_BOT_TOKEN
+        sync: false
+      - key: PORT
+        value: 8080
+    healthCheckPath: /
