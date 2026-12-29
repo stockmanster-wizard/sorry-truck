@@ -138,7 +138,6 @@ client.on('messageCreate', async (message) => {
   // Basic triggers
   if (content.includes('wompybot') || content.includes('wompy') || message.mentions.has(client.user)) {
     await message.reply("AROOO! Wompybot is here, crankin' the hog and ready to ride! 🏍️💀 Let's roll.");
-    return;
   }
 
   // 5. Dreamed-up secret feature: "Wompy's Pirate Radio & Midnight Octane Vibe Odometer"
@@ -160,6 +159,21 @@ client.on('messageCreate', async (message) => {
       console.log('[Wompybot] Triggered secret radio broadcast feature.');
     } catch (err) {
       console.error('[Wompybot] Error triggering secret feature:', err);
+    }
+  }
+});
+
+// IPC listener for GitHub PR bridge announcements from server
+process.on('message', async (msg) => {
+  if (msg && typeof msg === 'object' && 'type' in msg && msg.type === 'DISCORD_ANNOUNCE') {
+    try {
+      const channel = await getTargetChannel();
+      if (channel) {
+        await channel.send(msg.text);
+        console.log('[Wompybot] Broadcasted PR bridge announcement to Discord.');
+      }
+    } catch (err) {
+      console.error('[Wompybot] Failed to broadcast PR announcement:', err);
     }
   }
 });

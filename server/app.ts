@@ -14,6 +14,7 @@ export interface AppOptions {
   distDir?: string;
   serveStatic?: boolean;
   cacheTtlMs?: number;
+  onDiscordAnnounce?: (text: string) => void;
 }
 
 const MIME_TYPES: Record<string, string> = {
@@ -58,6 +59,30 @@ export function createApp(opts: AppOptions = {}): Hono {
   app.on('HEAD', '/api/health', (c) =>
     c.body(null, 200, { 'Content-Type': 'application/json; charset=utf-8' }),
   );
+
+  app.post('/api/github-webhook', async (c) => {
+    const event = c.req.header('x-github-event');
+    let body: any;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: 'invalid_json' }, 400);
+    }
+
+    if (event === 'pull_request') {
+      const action = body.action;
+      const pr = body.pull_request;
+      if (pr && (action === 'opened' || action === 'closed' || action === 'review_requested')) {
+        const stateDesc = action === 'closed' && pr.merged ? 'MERGED' : action.toUpperCase();
+        const announceText = `🚨 **GEARSHIFT ALERT: PR Bridge Active!**\n> *PR #${pr.number} (“${pr.title}”) was **${stateDesc}** by **${pr.user?.login}**!*\n🔗 [View PR](${pr.html_url})\n🛠️ *Let's crank those wrenches and review this bad boy!*`;
+        
+        if (opts.onDiscordAnnounce) {
+          opts.onDiscordAnnounce(announceText);
+        }
+      }
+    }
+    return c.json({ received: true }, 200);
+  });
 
   app.on('HEAD', '/api/leaderboard', (c) =>
     c.body(null, 200, {
