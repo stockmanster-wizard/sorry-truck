@@ -6,8 +6,8 @@ import path from 'path';
 const port = Number(process.env.PORT ?? 8080);
 const app = createApp();
 
-serve({ fetch: app.fetch, port }, (info) => {
-  console.log(`I'M SORRRY! Truck server listening on http://127.0.0.1:${info.port}`);
+serve({ fetch: app.fetch, port, hostname: '0.0.0.0' }, (info) => {
+  console.log(`I'M SORRRY! Truck server listening on http://0.0.0.0:${info.port}`);
   
   // Start Wompybot Discord agent in background
   try {
