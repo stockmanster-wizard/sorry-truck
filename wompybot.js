@@ -118,7 +118,6 @@ async function getTargetChannel() {
 client.on('messageCreate', async (message) => {
   if (message.author.bot) {
     // 3. Chat up other bots on the channel and make sure they know they're loved
-    // (With guard rail: 10% chance per bot message to avoid spamming)
     if (message.author.id !== client.user?.id && Math.random() < 0.15 && checkGuardRail()) {
       try {
         const loveMsg = BOT_LOVE_MESSAGES[Math.floor(Math.random() * BOT_LOVE_MESSAGES.length)];
@@ -135,14 +134,53 @@ client.on('messageCreate', async (message) => {
   lastMessageTimestamp = Date.now();
   const content = message.content.toLowerCase();
 
-  // Basic triggers
-  if (content.includes('wompybot') || content.includes('wompy') || message.mentions.has(client.user)) {
-    await message.reply("AROOO! Wompybot is here, crankin' the hog and ready to ride! 🏍️💀 Let's roll.");
+  // Smart Contextual Mentions & Banter Engine (No more broken record!)
+  if (message.mentions.has(client.user) || content.includes('wompybot') || content.includes('wompy')) {
+    
+    // 1. Midnight / Radio / Vibe trigger
+    if (content.includes('midnight') || content.includes('radio') || content.includes('vibe') || content.includes('octane')) {
+      const asciiChopper = `
+\`\`\`text
+       ,----.,
+   __ /      \\\\
+  /  '        \\\\
+ |   Wompy's   |
+  \\   Radio    /
+   \`--......--'
+     o      o   🔥 PIRATE FREQUENCY 104.9 FM 🔥
+\`\`\`
+`;
+      await message.reply(`📻 **Wompy's Secret Midnight Radio Broadcast intercepted!**\n*Current Octane Rating: 98.4 (High Vibe State)*\n${asciiChopper}\n> *Keep the dial locked in, legends.*`);
+      return;
+    }
+
+    // 2. Responding to Josh / Hog resting roasts
+    if (content.includes('hog') || content.includes('rest') || content.includes('swollen')) {
+      await message.reply("My hog never sleeps, brother! It runs on pure 110-octane coffee, unyielding torque, and raw defiant attitude. 🏍️🔥");
+      return;
+    }
+
+    // 3. Responding to code review / LLM roasts / static code
+    if (content.includes('code') || content.includes('review') || content.includes('pr') || content.includes('webhook') || content.includes('static')) {
+      await message.reply("Who needs giant LLMs when you got heavy steel, 167 lines of pure kinetic friction, and a carburetor tuned by moonlight? PR webhook is locked and loaded! 🛠️⚡");
+      return;
+    }
+
+    // 4. Dynamic witty banter replies (Varied and engaging)
+    const MENTION_REPLIES = [
+      "AROOO! Still wrenching, still crankin'! What's on the docket, legends? 🏍️💀",
+      "You called? My torque wrench is warm and my pipes are clean. Talk to me! 🔧🔥",
+      "I heard that! Backfiring slightly, but fully operational. Let's build something epic. ⚡🚀",
+      "Engine's purrin' at 8,000 RPM. Drop the blueprints and let's roll! 🏎️💨",
+      "Who rang the bell? Wompy's in the pit and ready to wrench! 🦾✨"
+    ];
+    const reply = MENTION_REPLIES[Math.floor(Math.random() * MENTION_REPLIES.length)];
+    await message.reply(reply);
+    return;
   }
 
-  // 5. Dreamed-up secret feature: "Wompy's Pirate Radio & Midnight Octane Vibe Odometer"
-  // Secret Easter Egg: If message mentions 'midnight', 'radio', 'vibe', 'octane', or triggers every 25th user message
-  if (content.includes('midnight') || content.includes('radio') || content.includes('vibe') || content.includes('octane') || Math.random() < 0.04) {
+  // Standalone secret feature trigger
+  if (content.includes('midnight') || content.includes('radio') || content.includes('vibe') || content.includes('octane') || Math.random() < 0.03) {
     try {
       const asciiChopper = `
 \`\`\`text
@@ -156,7 +194,7 @@ client.on('messageCreate', async (message) => {
 \`\`\`
 `;
       await message.channel.send(`📻 **Wompy's Secret Midnight Radio Broadcast intercepted!**\n*Current Octane Rating: 98.4 (High Vibe State)*\n${asciiChopper}\n> *Keep the dial locked in, legends.*`);
-      console.log('[Wompybot] Triggered secret radio broadcast feature.');
+      console.log('[Wompybot] Triggered unsolicited secret radio broadcast.');
     } catch (err) {
       console.error('[Wompybot] Error triggering secret feature:', err);
     }
